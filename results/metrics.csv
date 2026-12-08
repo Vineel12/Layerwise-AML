@@ -1,0 +1,13 @@
+time,dataset,model,flags,seed,best_iter,threshold,val_f1,test_f1,test_precision,test_recall,test_pr_auc
+2026-12-08T16:34:24,HI-Small,xgboost,"depth=8,lr=0.05,pos_w=36.4",0,743,0.643,68.14,74.88,88.17,65.07,74.3
+2026-12-08T16:35:21,HI-Small,xgboost,"depth=8,lr=0.05,pos_w=36.4",1,542,0.6776,67.84,74.39,84.83,66.24,74.17
+2026-12-08T16:35:59,HI-Small,xgboost,"depth=8,lr=0.05,pos_w=36.4",2,883,0.5724,68.06,75.35,88.15,65.8,74.62
+2026-12-08T16:36:16,HI-Small,xgboost-edge-only,"depth=8,lr=0.05,pos_w=36.4",0,165,0.6485,16.01,19.35,22.83,16.8,12.64
+2026-12-08T16:36:22,HI-Small,xgboost-edge-only,"depth=8,lr=0.05,pos_w=36.4",1,113,0.6275,15.93,19.37,23.3,16.57,12.66
+2026-12-08T16:36:30,HI-Small,xgboost-edge-only,"depth=8,lr=0.05,pos_w=36.4",2,159,0.6363,15.45,19.86,22.3,17.91,12.66
+2026-12-08T16:41:35,LI-Small,xgboost,"depth=8,lr=0.05,pos_w=47.9",0,453,0.6739,32.84,36.54,52.98,27.89,33.05
+2026-12-08T16:42:28,LI-Small,xgboost,"depth=8,lr=0.05,pos_w=47.9",1,970,0.4158,35.61,38.12,57.39,28.54,33.34
+2026-12-08T16:42:58,LI-Small,xgboost,"depth=8,lr=0.05,pos_w=47.9",2,480,0.7201,33.09,38.67,71.64,26.49,33.92
+2026-12-08T16:43:13,LI-Small,xgboost-edge-only,"depth=8,lr=0.05,pos_w=47.9",0,13,0.2107,6.55,7.89,5.12,17.19,2.07
+2026-12-08T16:43:18,LI-Small,xgboost-edge-only,"depth=8,lr=0.05,pos_w=47.9",1,31,0.2833,5.96,7.78,6.35,10.05,2.1
+2026-12-08T16:43:25,LI-Small,xgboost-edge-only,"depth=8,lr=0.05,pos_w=47.9",2,67,0.3652,6.18,8.18,5.59,15.24,2.25

@@ -1,0 +1,16 @@
+# data (large, licensed separately)
+data/raw/*
+data/processed/*
+!data/raw/.gitkeep
+!data/processed/.gitkeep
+
+# python
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+.venv/
+
+# models / logs
+checkpoints/
+wandb/
+*.pt
