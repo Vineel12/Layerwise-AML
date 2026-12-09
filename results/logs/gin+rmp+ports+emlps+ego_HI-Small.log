@@ -1,0 +1,61 @@
+ports added (4s)
+HI-Small | gin+rmp+ports+emlps+ego | 515,088 accounts, 5,078,345 transactions | cuda
+seed 0
+  epoch  1 | loss 0.0210 | val F1 28.67 | 207s | peak VRAM 4.01 GB used / 4.31 GB reserved
+  epoch  2 | loss 0.0137 | val F1 35.19 | 204s | peak VRAM 4.01 GB used / 4.31 GB reserved
+  epoch  3 | loss 0.0130 | val F1 53.45 | 204s | peak VRAM 4.01 GB used / 4.31 GB reserved
+  epoch  4 | loss 0.0123 | val F1 55.02 | 204s | peak VRAM 4.01 GB used / 4.31 GB reserved
+  epoch  5 | loss 0.0120 | val F1 50.53 | 204s | peak VRAM 4.01 GB used / 4.31 GB reserved
+  epoch  6 | loss 0.0122 | val F1 52.48 | 204s | peak VRAM 4.01 GB used / 4.31 GB reserved
+  epoch  7 | loss 0.0118 | val F1 55.94 | 204s | peak VRAM 4.01 GB used / 4.31 GB reserved
+  epoch  8 | loss 0.0123 | val F1 54.34 | 203s | peak VRAM 4.01 GB used / 4.31 GB reserved
+  epoch  9 | loss 0.0116 | val F1 54.52 | 203s | peak VRAM 4.01 GB used / 4.31 GB reserved
+  epoch 10 | loss 0.0116 | val F1 51.75 | 203s | peak VRAM 4.01 GB used / 4.31 GB reserved
+  epoch 11 | loss 0.0117 | val F1 55.50 | 203s | peak VRAM 4.01 GB used / 4.31 GB reserved
+  epoch 12 | loss 0.0118 | val F1 54.02 | 203s | peak VRAM 4.01 GB used / 4.31 GB reserved
+  early stop: no val improvement for 5 epochs
+seed 0: val F1 55.94 | test F1 58.66 (P 60.67 / R 56.79) | PR-AUC 59.94 | best epoch 7 | 41.6 min
+ports added (3s)
+HI-Small | gin+rmp+ports+emlps+ego | 515,088 accounts, 5,078,345 transactions | cuda
+seed 1
+  epoch  1 | loss 0.0191 | val F1 24.67 | 205s | peak VRAM 4.00 GB used / 4.31 GB reserved
+  epoch  2 | loss 0.0143 | val F1 36.30 | 203s | peak VRAM 4.00 GB used / 4.31 GB reserved
+  epoch  3 | loss 0.0137 | val F1 47.64 | 203s | peak VRAM 4.00 GB used / 4.31 GB reserved
+  epoch  4 | loss 0.0126 | val F1 50.28 | 203s | peak VRAM 4.00 GB used / 4.31 GB reserved
+  epoch  5 | loss 0.0122 | val F1 51.99 | 203s | peak VRAM 4.00 GB used / 4.31 GB reserved
+  epoch  6 | loss 0.0119 | val F1 51.08 | 203s | peak VRAM 4.00 GB used / 4.31 GB reserved
+  epoch  7 | loss 0.0121 | val F1 55.03 | 204s | peak VRAM 4.00 GB used / 4.31 GB reserved
+  epoch  8 | loss 0.0118 | val F1 56.26 | 204s | peak VRAM 4.00 GB used / 4.31 GB reserved
+  epoch  9 | loss 0.0114 | val F1 50.57 | 204s | peak VRAM 4.00 GB used / 4.31 GB reserved
+  epoch 10 | loss 0.0113 | val F1 58.31 | 204s | peak VRAM 4.00 GB used / 4.31 GB reserved
+  epoch 11 | loss 0.0112 | val F1 58.34 | 204s | peak VRAM 4.00 GB used / 4.31 GB reserved
+  epoch 12 | loss 0.0111 | val F1 50.13 | 204s | peak VRAM 4.00 GB used / 4.31 GB reserved
+  epoch 13 | loss 0.0113 | val F1 57.85 | 204s | peak VRAM 4.02 GB used / 4.31 GB reserved
+  epoch 14 | loss 0.0110 | val F1 61.05 | 204s | peak VRAM 4.02 GB used / 4.31 GB reserved
+  epoch 15 | loss 0.0110 | val F1 57.56 | 204s | peak VRAM 4.02 GB used / 4.31 GB reserved
+  epoch 16 | loss 0.0109 | val F1 58.03 | 204s | peak VRAM 4.02 GB used / 4.31 GB reserved
+  epoch 17 | loss 0.0107 | val F1 58.50 | 204s | peak VRAM 4.02 GB used / 4.31 GB reserved
+  epoch 18 | loss 0.0109 | val F1 57.14 | 204s | peak VRAM 4.02 GB used / 4.31 GB reserved
+  epoch 19 | loss 0.0108 | val F1 57.03 | 204s | peak VRAM 4.02 GB used / 4.31 GB reserved
+  early stop: no val improvement for 5 epochs
+seed 1: val F1 61.05 | test F1 62.01 (P 56.52 / R 68.69) | PR-AUC 62.76 | best epoch 14 | 65.3 min
+ports added (2s)
+HI-Small | gin+rmp+ports+emlps+ego | 515,088 accounts, 5,078,345 transactions | cuda
+seed 2
+  epoch  1 | loss 0.0204 | val F1 34.48 | 205s | peak VRAM 3.99 GB used / 4.29 GB reserved
+  epoch  2 | loss 0.0142 | val F1 41.59 | 204s | peak VRAM 3.99 GB used / 4.29 GB reserved
+  epoch  3 | loss 0.0129 | val F1 46.96 | 204s | peak VRAM 3.99 GB used / 4.29 GB reserved
+  epoch  4 | loss 0.0125 | val F1 40.25 | 204s | peak VRAM 3.99 GB used / 4.29 GB reserved
+  epoch  5 | loss 0.0122 | val F1 55.67 | 204s | peak VRAM 4.00 GB used / 4.29 GB reserved
+  epoch  6 | loss 0.0120 | val F1 58.45 | 204s | peak VRAM 4.00 GB used / 4.29 GB reserved
+  epoch  7 | loss 0.0120 | val F1 56.99 | 204s | peak VRAM 4.00 GB used / 4.29 GB reserved
+  epoch  8 | loss 0.0113 | val F1 60.01 | 204s | peak VRAM 4.00 GB used / 4.29 GB reserved
+  epoch  9 | loss 0.0112 | val F1 58.17 | 204s | peak VRAM 4.00 GB used / 4.29 GB reserved
+  epoch 10 | loss 0.0112 | val F1 60.20 | 203s | peak VRAM 4.00 GB used / 4.29 GB reserved
+  epoch 11 | loss 0.0111 | val F1 57.93 | 204s | peak VRAM 4.00 GB used / 4.29 GB reserved
+  epoch 12 | loss 0.0115 | val F1 53.45 | 203s | peak VRAM 4.00 GB used / 4.29 GB reserved
+  epoch 13 | loss 0.0119 | val F1 52.05 | 203s | peak VRAM 4.00 GB used / 4.29 GB reserved
+  epoch 14 | loss 0.0131 | val F1 46.49 | 203s | peak VRAM 4.00 GB used / 4.29 GB reserved
+  epoch 15 | loss 0.0139 | val F1 47.41 | 204s | peak VRAM 4.00 GB used / 4.29 GB reserved
+  early stop: no val improvement for 5 epochs
+seed 2: val F1 60.2 | test F1 64.57 (P 62.35 / R 66.96) | PR-AUC 68.14 | best epoch 10 | 51.7 min

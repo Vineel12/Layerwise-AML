@@ -1,0 +1,21 @@
+HI-Small: 515,088 accounts, 5,078,345 transactions | device cuda
+seed 0
+  epoch  1 | loss 0.0276 | val F1 19.96 | 24s | peak VRAM 0.65 GB
+  epoch  2 | loss 0.0163 | val F1 22.95 | 23s | peak VRAM 0.65 GB
+  epoch  3 | loss 0.0147 | val F1 40.63 | 23s | peak VRAM 0.65 GB
+  epoch  4 | loss 0.0138 | val F1 45.40 | 23s | peak VRAM 0.65 GB
+  epoch  5 | loss 0.0130 | val F1 47.94 | 23s | peak VRAM 0.65 GB
+  epoch  6 | loss 0.0128 | val F1 53.16 | 23s | peak VRAM 0.65 GB
+  epoch  7 | loss 0.0124 | val F1 50.82 | 23s | peak VRAM 0.65 GB
+  epoch  8 | loss 0.0124 | val F1 53.36 | 23s | peak VRAM 0.65 GB
+  epoch  9 | loss 0.0120 | val F1 54.12 | 23s | peak VRAM 0.65 GB
+  epoch 10 | loss 0.0119 | val F1 53.19 | 23s | peak VRAM 0.65 GB
+  epoch 11 | loss 0.0116 | val F1 46.16 | 23s | peak VRAM 0.65 GB
+  epoch 12 | loss 0.0114 | val F1 60.06 | 23s | peak VRAM 0.65 GB
+  epoch 13 | loss 0.0112 | val F1 59.33 | 23s | peak VRAM 0.65 GB
+  epoch 14 | loss 0.0111 | val F1 58.64 | 23s | peak VRAM 0.65 GB
+  epoch 15 | loss 0.0113 | val F1 57.72 | 23s | peak VRAM 0.65 GB
+  epoch 16 | loss 0.0110 | val F1 56.01 | 23s | peak VRAM 0.65 GB
+  epoch 17 | loss 0.0110 | val F1 56.73 | 23s | peak VRAM 0.65 GB
+  early stop: no val improvement for 5 epochs
+seed 0: val F1 60.06 | test F1 53.1 (P 56.06 / R 50.44) | PR-AUC 48.5 | best epoch 12 | 6.6 min

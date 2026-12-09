@@ -9,30 +9,21 @@ Appends one row per seed to results/metrics.csv.
 from __future__ import annotations
 
 import argparse
-import csv
 import time
 from datetime import datetime
 from pathlib import Path
 
 import numpy as np
 import pandas as pd  # must be imported before xgboost (import-order quirk in these versions)
-from sklearn.metrics import average_precision_score, f1_score, precision_recall_curve, precision_score, recall_score
 import xgboost as xgb
 
+from metrics import best_threshold, log_row, test_scores
+
 PROCESSED = Path("data/processed")
-METRICS = Path("results/metrics.csv")
 META_COLS = ["edge_id", "split", "is_laundering"]
 # Per-row features only: what a classic "one transaction at a time" fraud model would see.
 EDGE_ONLY = ["log_amount_paid", "log_amount_received", "pay_currency", "recv_currency", "currency_switch",
              "payment_format", "self_loop", "same_bank", "hour", "round_amount"]
-
-
-def best_threshold(y: np.ndarray, p: np.ndarray) -> tuple[float, float]:
-    """Pick the probability cut-off that maximises F1 on validation."""
-    prec, rec, thr = precision_recall_curve(y, p)
-    f1 = 2 * prec[:-1] * rec[:-1] / np.maximum(prec[:-1] + rec[:-1], 1e-12)
-    i = int(np.argmax(f1))
-    return float(thr[i]), float(f1[i])
 
 
 def pick_device() -> str:
@@ -42,16 +33,6 @@ def pick_device() -> str:
         return "cuda"
     except xgb.core.XGBoostError:
         return "cpu"
-
-
-def log_row(row: dict) -> None:
-    METRICS.parent.mkdir(parents=True, exist_ok=True)
-    new = not METRICS.exists()
-    with METRICS.open("a", newline="") as fh:
-        w = csv.DictWriter(fh, fieldnames=list(row))
-        if new:
-            w.writeheader()
-        w.writerow(row)
 
 
 def main() -> None:
@@ -92,16 +73,13 @@ def main() -> None:
         p_val = booster.predict(dm["val"], iteration_range=it)
         p_test = booster.predict(dm["test"], iteration_range=it)
         thr, val_f1 = best_threshold(y["val"], p_val)
-        pred = (p_test >= thr).astype(int)
         row = {
-            "time": datetime.now().isoformat(timespec="seconds"), "dataset": args.name, "model": "xgboost-edge-only" if args.edge_only else "xgboost",
+            "time": datetime.now().isoformat(timespec="seconds"), "dataset": args.name,
+            "model": "xgboost-edge-only" if args.edge_only else "xgboost",
             "flags": f"depth={args.max_depth},lr={args.lr},pos_w={pos_weight:.1f}", "seed": seed,
             "best_iter": booster.best_iteration, "threshold": round(thr, 4),
             "val_f1": round(val_f1 * 100, 2),
-            "test_f1": round(f1_score(y["test"], pred) * 100, 2),
-            "test_precision": round(precision_score(y["test"], pred, zero_division=0) * 100, 2),
-            "test_recall": round(recall_score(y["test"], pred) * 100, 2),
-            "test_pr_auc": round(average_precision_score(y["test"], p_test) * 100, 2),
+            **test_scores(y["test"], p_test, thr),
         }
         log_row(row)
         print(f"seed {seed}: val F1 {row['val_f1']} | test F1 {row['test_f1']} "
