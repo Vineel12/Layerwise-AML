@@ -1,0 +1,136 @@
+# Graph-based anti-money-laundering on IBM AML-Data
+
+Money laundering hides in the **shape** of money flows, not in single payments: many accounts paying one
+collector (fan-in), money split and re-joined (scatter-gather), funds looping back to where they started (cycles).
+A model that scores each payment as an isolated row cannot see those shapes. This project treats bank transfers
+as a graph (accounts = nodes, payments = directed edges), trains a graph neural network to flag laundering
+payments, and explains each flag in terms an investigator recognises.
+
+**The headline in one line:** the same XGBoost model scores **19.5% F1** with only a payment's own fields and
+**74.9% F1** once it gets features about the surrounding accounts. Almost all of the signal is in the graph.
+
+## Results
+
+Minority-class F1 on the test weeks (threshold tuned on validation), mean ± std over 3 seeds.
+
+| Model | HI-Small (ours) | HI-Small (IBM paper) | LI-Small (ours) | LI-Small (IBM paper) |
+|---|---|---|---|---|
+| XGBoost, payment's own fields only | 19.5 ± 0.3 | – | 8.0 ± 0.2 | – |
+| XGBoost + 42 graph features (ours) / GFP + XGBoost (IBM) | **74.9 ± 0.5** | 63.2 ± 0.2 | **37.8 ± 1.1** | 27.3 ± 0.3 |
+| GIN (plain GNN) | 49.2 ± 10.2 | 28.7 ± 1.1 | – | 7.9 ± 2.8 |
+| GIN + all four Multi-GNN adaptations | **61.7 ± 3.0** | 57.2 (Multi-GIN) | – | – |
+
+**Caution: our numbers are not directly comparable with the paper.** The Kaggle files differ from the
+paper's description:
+- **HI-Small:** 5,177 laundering payments over 18 days, against about 3.6K over 10 days in the paper.
+- **Split:** our 60/20/20 split by time puts more laundering in the test weeks (1 in 565 payments, against 1 in 1,326 in training).
+
+A run on IBM's own split is still to do.
+
+### Ablation: what each graph adaptation adds (HI-Small)
+
+| Model | F1 | Precision | Recall | PR-AUC |
+|---|---|---|---|---|
+| GIN | 49.2 ± 10.2 | 64.4 | 41.6 | 45.7 |
+| + reverse message passing | 58.8 ± 2.3 | 57.6 | 60.2 | 59.1 |
+| + port numbers | 53.7 ± 3.5 | 55.8 | 51.8 | 55.4 |
+| + edge MLPs | 56.5 ± 6.1 | 50.3 | 65.1 | 62.7 |
+| + ego IDs (full model) | **61.7 ± 3.0** | 59.8 | 64.1 | **63.6** |
+
+What each row adds:
+- **Reverse message passing** lets each account also learn where its money *went*, not only where it came
+  from. It is the largest single gain (+9.6 F1) and also makes results stable across seeds.
+- **Port numbers** rank each account's counterparties by first contact. On their own they hurt slightly.
+- **Edge MLPs** update each payment's representation from its two accounts. They give the best ranking
+  (PR-AUC), but F1 swings between seeds.
+- **Ego IDs** mark the two accounts being judged, so the model can notice when money returns to them.
+  They fix the edge-MLP instability and give the best GNN.
+
+The GNN still trails our XGBoost by about 13 points. The likely reason is that XGBoost gets time-window
+features (counts over 6 hours, 1 day and 3 days, plus time gaps) that the GNN never sees. Feeding those
+into the GNN's edges is the obvious next experiment.
+
+### Do the flags match real laundering patterns? (HI-Small, full model)
+
+IBM's `HI-Small_Patterns.txt` lists 370 injected laundering attempts of 8 shapes. We checked the GNN's
+2,204 test-week flags against it:
+
+- **55.5% of flags sit inside a known laundering attempt.** Overall precision is 56.1%.
+- **Recall is 91.3% on laundering that belongs to a known pattern, but 3.1% on laundering that doesn't.**
+  Unpatterned laundering looks like ordinary payments, so a structure-based model can't find it.
+- **74% of attempts are caught whole**, 25% partly, and 1% missed.
+- **By shape:** fan-in and fan-out are near 99%, while stack (70%) and bipartite (68%) are weakest.
+
+**Explanations.** For each of 300 sampled flags, Integrated Gradients scores how much every neighbouring
+payment pushed the model towards "laundering".
+- **Accuracy:** 33.9% of each flag's top-10 payments belong to the *same* laundering attempt. Random
+  neighbours would give 1.9%, and the best possible is 59%, because only about 6 attempt payments fall
+  inside the model's 2-hop view.
+- **Shape:** the explanation's shape matches the true one in 64% of cases. That includes seeing one half
+  of a two-stage pattern, for example the fan-out half of gather-scatter.
+- **Cycles** are rarely explained (12.5%), because they run up to 10 hops and a 2-layer GNN never sees the
+  loop close.
+- **Integrated Gradients vs GNNExplainer:** IG recovered twice as many correct payments as GNNExplainer
+  (57% vs 28% of what was reachable).
+
+## Investigator view
+
+```
+streamlit run app/streamlit_app.py
+```
+
+What it shows:
+- **Investigate a flag:** pick a flagged payment and see its score, the ground truth and a plain-English
+  reason, e.g. "looks like one account spraying money out to many accounts (fan-out)". It also shows the
+  ten payments the model relied on and an interactive money-flow graph.
+- **Model scorecard:** the ablation table and the pattern checks above.
+
+The app reads only the files produced by the pipeline, so it needs no GPU.
+
+## How to reproduce
+
+The data is the Kaggle dataset
+[IBM Transactions for Anti Money Laundering](https://www.kaggle.com/datasets/ealtman2019/ibm-transactions-for-anti-money-laundering-aml).
+Download `HI-Small_Trans.csv`, `HI-Small_Patterns.txt`, `LI-Small_Trans.csv` and `LI-Small_Patterns.txt`
+into `data/raw/`.
+
+| Step | Command | Runs on | Time |
+|---|---|---|---|
+| 1. Clean data and split by time | `python src/prepare.py data/raw/HI-Small_Trans.csv` | Windows or WSL | ~1 min |
+| 2. Graph features + XGBoost | `python src/features.py HI-Small` then `python src/baseline.py HI-Small --seeds 0 1 2` | Windows or WSL (GPU) | – |
+| 3. Build the PyG graph | `python src/graph.py HI-Small` | WSL | ~1 min |
+| 4–5. GNN ablation | `bash scripts/run_ablation.sh HI-Small` | WSL + GPU | ~8 h |
+| 6. Explain flags | `python src/explain.py HI-Small` | WSL + GPU | ~3 min |
+| 7. Investigator view | `streamlit run app/streamlit_app.py` | Windows or WSL | – |
+
+**Setup notes:**
+- GNN work runs in WSL2 Ubuntu. Run `bash scripts/setup_wsl.sh` to create the `aml` conda env with
+  PyTorch, PyG and pyg-lib.
+- Hardware used: RTX 4060 laptop GPU (8 GB) and 16 GB RAM. The GNN trains on neighbour-sampled
+  mini-batches (`LinkNeighborLoader`) and peaks at about 4 GB of VRAM.
+- Metrics from every run are appended to `results/metrics.csv`.
+
+## Project layout
+
+```
+src/prepare.py     raw CSV -> parquet, account ids, temporal 60/20/20 split
+src/features.py    42 per-payment graph features (degrees, time-window fan-in/out, gaps, ...)
+src/baseline.py    XGBoost baseline with validation-tuned threshold
+src/graph.py       PyTorch Geometric graph + cumulative train / val / test views (no leakage)
+src/gnn.py         GIN with reverse message passing, ports, edge MLPs and ego IDs
+src/explain.py     scoring, pattern checks, Integrated Gradients / GNNExplainer
+src/metrics.py     threshold tuning and metric logging
+app/               Streamlit investigator view
+scripts/           WSL setup, GPU check, ablation runner
+results/           metrics.csv, run logs, explanation outputs
+```
+
+## Limitations and next steps
+
+- **Synthetic data.** IBM's simulator injects textbook patterns. Real launderers adapt, and the 3.1%
+  recall on unpatterned laundering shows the blind spot.
+- **Other models still to run:** the GNN on LI-Small, and our model on IBM's own split for a fair
+  comparison with the paper.
+- **Two hops only.** A 2-layer GNN sees two hops, so long cycles are caught from indirect clues rather
+  than seen. More layers would help at a VRAM cost.
+- **Hybrid model:** give the GNN the time-window features that make XGBoost strong.
