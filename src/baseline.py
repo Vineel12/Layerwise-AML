@@ -7,7 +7,8 @@ Usage:
 
 Appends one row per seed to results/metrics.csv.
 --save-preds also writes each test transaction's score to results/preds/<name>_xgboost_s<seed>.parquet,
-so it can be compared with the GNN transaction by transaction (e.g. on laundering outside known patterns).
+so it can be compared with the GNN transaction by transaction (e.g. on laundering outside known patterns),
+and the validation scores to ..._s<seed>_val.parquet (what stack.py learns to combine).
 """
 from __future__ import annotations
 
@@ -51,7 +52,7 @@ def main() -> None:
                     help="control run: drop all graph features, keep only the transaction's own attributes")
     ap.add_argument("--watchlist", action="store_true",
                     help="add the account watchlist features (past confirmed laundering, see features.py)")
-    ap.add_argument("--save-preds", action="store_true", help="save test scores per transaction")
+    ap.add_argument("--save-preds", action="store_true", help="save val + test scores per transaction")
     ap.add_argument("--no-log", action="store_true", help="don't append to results/metrics.csv")
     args = ap.parse_args()
 
@@ -61,6 +62,7 @@ def main() -> None:
     parts = {s: df[df["split"] == s] for s in ["train", "val", "test"]}
     y = {s: parts[s]["is_laundering"].to_numpy() for s in parts}
     test_ids = parts["test"]["edge_id"].to_numpy()
+    val_ids = parts["val"]["edge_id"].to_numpy()
     dm = {s: xgb.DMatrix(parts[s][feat_cols], label=y[s], feature_names=feat_cols) for s in parts}
     del df, parts
 
@@ -97,6 +99,8 @@ def main() -> None:
             out.mkdir(parents=True, exist_ok=True)
             pd.DataFrame({"edge_id": test_ids, "prob": p_test, "flagged": p_test >= thr}).to_parquet(
                 out / f"{args.name}_{row['model']}_s{seed}.parquet", index=False)
+            pd.DataFrame({"edge_id": val_ids, "prob": p_val}).to_parquet(  # stack.py trains on these
+                out / f"{args.name}_{row['model']}_s{seed}_val.parquet", index=False)
         print(f"seed {seed}: val F1 {row['val_f1']} | test F1 {row['test_f1']} "
               f"(P {row['test_precision']} / R {row['test_recall']}) | PR-AUC {row['test_pr_auc']} "
               f"| {booster.best_iteration} trees | {time.time() - t0:.0f}s")

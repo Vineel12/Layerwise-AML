@@ -38,6 +38,25 @@ On IBM's split XGBoost scores slightly higher, so our lead over the paper's 63.2
 release, not from how we cut the time line. The GNN lands at 57.2, the paper's Multi-GIN figure, but its
 seeds spread widely (55.4 / 52.4 / 63.8), so that match is partly luck.
 
+### Combining the GNN with XGBoost
+
+Both base models learned from the training weeks, so only their validation-week scores are honest. Every
+combiner below is therefore trained on the validation weeks only ([`src/stack.py`](src/stack.py)): 4 time blocks,
+each scored by a combiner that never saw it, and the F1 cut-off is tuned on those out-of-fold scores.
+
+| Test F1 (PR-AUC), 3 seeds | HI-Small, our split | HI-Small, IBM split |
+|---|---|---|
+| XGBoost alone | 74.9 ± 0.5 (74.4) | 76.2 ± 1.0 (76.9) |
+| GNN alone | 61.5 ± 2.4 (63.6) | 56.8 ± 5.8 (63.9) |
+| Rank average (nothing learned) | 64.3 ± 1.5 (73.7) | 60.6 ± 5.7 (76.3) |
+| **Blend: logistic regression on both scores** | **75.1 ± 0.9 (76.1)** | **78.0 ± 0.6 (78.8)** |
+| Stack: small XGBoost on features + both scores + GNN embedding | 69.9 ± 3.4 (73.9) | 74.6 ± 2.3 (76.3) |
+
+The two-weight blend is the only combiner that beats XGBoost: PR-AUC rises by about 2 points on both splits,
+and F1 by 1.8 on IBM's split (within noise on ours). It gives XGBoost roughly 1.5× the GNN's weight. The
+richer stack does worse: learning 69 inputs from the validation weeks' ~1,100 laundering cases overfits.
+Equal-weight rank averaging lets the weaker GNN drag the ranking down.
+
 ### Ablation: what each graph adaptation adds (HI-Small)
 
 | Model | F1 | Precision | Recall | PR-AUC |
@@ -152,6 +171,7 @@ into `data/raw/`.
 | 4–5. GNN ablation | `bash scripts/run_ablation.sh HI-Small` | WSL + GPU | ~8 h |
 | 6. Explain flags | `python src/explain.py HI-Small` | WSL + GPU | ~3 min |
 | 6b. Risk tiers | `python src/baseline.py HI-Small --seeds 0 --save-preds --no-log` then `python src/tiers.py HI-Small` | WSL | ~1 min |
+| 6c. Combine GNN + XGBoost | `python src/baseline.py HI-Small --seeds 0 1 2 --save-preds --no-log`, `python src/score_gnn.py HI-Small`, then `python src/stack.py HI-Small` | WSL + GPU | ~10 min |
 | 7. Investigator view | `bash scripts/run_app.sh` | WSL (browser on Windows) | – |
 
 **Setup notes:**
@@ -164,7 +184,7 @@ into `data/raw/`.
 ## Project layout
 
 ```
-src/prepare.py     raw CSV -> parquet, account ids, temporal 60/20/20 split
+src/prepare.py     raw CSV -> parquet, account ids, temporal 60/20/20 split (--split ibm: IBM's day cut)
 src/features.py    42 per-payment graph features (degrees, time-window fan-in/out, gaps, ...)
                    + 4 watchlist features (past confirmed laundering, delayed and frozen per split)
 src/baseline.py    XGBoost baseline with validation-tuned threshold
@@ -172,6 +192,8 @@ src/graph.py       PyTorch Geometric graph + cumulative train / val / test views
 src/gnn.py         GIN with reverse message passing, ports, edge MLPs and ego IDs
 src/explain.py     scoring, pattern checks, Integrated Gradients / GNNExplainer
 src/tiers.py       High / Medium / Low risk queues from both models + the account watchlist
+src/score_gnn.py   saves GNN val/test scores + 25-number embeddings per payment
+src/stack.py       combines GNN and XGBoost, trained on the validation weeks only
 src/metrics.py     threshold tuning and metric logging
 app/               Streamlit investigator view
 scripts/           WSL setup, GPU check, ablation runner, app launcher, README cycle figure
