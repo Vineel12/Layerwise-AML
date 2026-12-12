@@ -196,14 +196,32 @@ def scorecard() -> None:
     m = pd.read_csv(ROOT / "results" / "metrics.csv")
     m = m[m.dataset == NAME]
     g = m.groupby("model")[["test_f1", "test_precision", "test_recall", "test_pr_auc"]].agg(["mean", "std"])
-    order = ["xgboost-edge-only", "xgboost", "gin", "gin+rmp", "gin+rmp+ports", "gin+rmp+ports+emlps",
-             "gin+rmp+ports+emlps+ego"]
+    order = ["xgboost-edge-only", "xgboost", "xgboost+watchlist", "gin", "gin+rmp", "gin+rmp+ports",
+             "gin+rmp+ports+emlps", "gin+rmp+ports+emlps+ego"]
     g = g.reindex([o for o in order if o in g.index])
     table = pd.DataFrame({k: [f"{g.loc[i, (k, 'mean')]:.1f} ± {g.loc[i, (k, 'std')]:.1f}" for i in g.index]
                           for k in ["test_f1", "test_precision", "test_recall", "test_pr_auc"]}, index=g.index)
     st.dataframe(table.rename(columns=lambda c: c.replace("test_", "").replace("_", "-").upper()),
                  width="stretch")
+    risk_tiers()
     st.markdown((EXPLAIN / f"{NAME}_summary_ig.md").read_text().split("\n", 2)[2])
+
+
+def risk_tiers() -> None:
+    """Show the High / Medium / Low queues written by src/tiers.py."""
+    st.subheader("Risk tiers: what an AML team would actually work")
+    path = ROOT / "results" / "tiers" / f"{NAME}_tiers.md"
+    if not path.exists():
+        st.info(f"Run `python src/tiers.py {NAME}` to create the risk-tier report.")
+        return
+    st.markdown(
+        "- **High (escalate):** both the GNN and XGBoost flag the payment.\n"
+        "- **Medium (analyst review):** one model flags it, or it is in either model's top 1% of scores.\n"
+        "- **Low (cleared):** everything else.\n\n"
+        "Laundering outside the known patterns mostly sits just under the alert line, so the review "
+        "queue is where it gets caught.")
+    lines = path.read_text(encoding="utf-8").splitlines()[1:]  # drop the report's own title
+    st.markdown("\n".join(l.replace("## ", "##### ", 1) if l.startswith("## ") else l for l in lines))
 
 
 st.set_page_config(page_title="AML investigator", layout="wide")

@@ -52,6 +52,9 @@ def table(t: pd.DataFrame, tier: pd.Series, days: float) -> pd.DataFrame:
         out[c] = out[c].map(lambda v: f"{v:,.0f}")
     for c in ("precision_%", "known_pattern_%", "unknown_%"):
         out[c] = out[c].map(lambda v: f"{v:.1f}")
+    out = out.rename(columns={"payments": "Payments", "per_day": "Per day", "precision_%": "Precision %",
+                              "known_pattern_%": "Known-pattern laundering %",
+                              "unknown_%": "Unknown laundering %"}).rename_axis("Tier")
     return out  # pre-formatted strings, so the markdown table shows 1,000,700 rather than 1.0007e+06
 
 
