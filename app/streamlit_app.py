@@ -147,11 +147,12 @@ def investigate() -> None:
 
     target = tx.loc[eid]
     s = sc.loc[eid]
-    c = st.columns(4)
+    c = st.columns([0.9, 1.1, 1.5, 1.2])  # wider cards for the longer values, so nothing is cut off
     c[0].metric("Laundering score", f"{s.prob:.3f}", help=f"Flag threshold {thr:.3f}, tuned on validation weeks")
     c[1].metric("Ground truth", "Laundering" if s.y == 1 else "Normal")
-    c[2].metric("Known pattern", s.pattern if isinstance(s.pattern, str) else "none")
-    c[3].metric("Amount", money(target.amount_paid, target.payment_currency))
+    c[2].metric("Known pattern", s.pattern.capitalize() if isinstance(s.pattern, str) else "None")
+    c[3].metric(f"Amount ({target.payment_currency})", f"{target.amount_paid:,.0f}",
+                help=money(target.amount_paid, target.payment_currency))
     st.caption(f"{target.timestamp:%Y-%m-%d %H:%M} | {target['from']} -> {target['to']} | {target.payment_format}"
                + ("" if target.payment_currency == target.receiving_currency
                   else f" | received as {money(target.amount_received, target.receiving_currency)}"))

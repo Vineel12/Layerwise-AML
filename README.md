@@ -113,8 +113,11 @@ Full tables: `results/tiers/HI-Small_tiers.md`.
 ## Investigator view
 
 ```
-streamlit run app/streamlit_app.py
+bash scripts/run_app.sh        # from WSL, then open http://localhost:8501 in any browser
 ```
+
+On Windows, Smart App Control can block pyarrow's parquet library, so the app runs in WSL. WSL shares
+`localhost` with Windows, so a Windows browser opens it as usual.
 
 What it shows:
 - **Investigate a flag:** pick a flagged payment and see its score, the ground truth and a plain-English
@@ -139,7 +142,7 @@ into `data/raw/`.
 | 4–5. GNN ablation | `bash scripts/run_ablation.sh HI-Small` | WSL + GPU | ~8 h |
 | 6. Explain flags | `python src/explain.py HI-Small` | WSL + GPU | ~3 min |
 | 6b. Risk tiers | `python src/baseline.py HI-Small --seeds 0 --save-preds --no-log` then `python src/tiers.py HI-Small` | WSL | ~1 min |
-| 7. Investigator view | `streamlit run app/streamlit_app.py` | Windows or WSL | – |
+| 7. Investigator view | `bash scripts/run_app.sh` | WSL (browser on Windows) | – |
 
 **Setup notes:**
 - GNN work runs in WSL2 Ubuntu. Run `bash scripts/setup_wsl.sh` to create the `aml` conda env with
@@ -161,7 +164,7 @@ src/explain.py     scoring, pattern checks, Integrated Gradients / GNNExplainer
 src/tiers.py       High / Medium / Low risk queues from both models + the account watchlist
 src/metrics.py     threshold tuning and metric logging
 app/               Streamlit investigator view
-scripts/           WSL setup, GPU check, ablation runner, README cycle figure
+scripts/           WSL setup, GPU check, ablation runner, app launcher, README cycle figure
 results/           metrics.csv, run logs, explanation outputs, risk tiers
 ```
 

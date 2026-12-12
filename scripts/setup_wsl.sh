@@ -32,7 +32,7 @@ echo ">> installing PyG + pyg-lib"
 pip install -q torch_geometric
 pip install -q pyg_lib -f "https://data.pyg.org/whl/torch-$TORCH_VER+$CUDA_TAG.html"
 echo ">> installing data / baseline / app packages"
-pip install -q pandas pyarrow numpy xgboost scikit-learn shap networkx pyvis streamlit
+pip install -q pandas pyarrow numpy xgboost scikit-learn shap networkx pyvis streamlit matplotlib
 
 python - <<'EOF'
 import pandas, torch, torch_geometric, pyg_lib
