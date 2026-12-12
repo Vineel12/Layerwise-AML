@@ -17,8 +17,9 @@ Minority-class F1 on the test weeks (threshold tuned on validation), mean ± std
 |---|---|---|---|---|
 | XGBoost, payment's own fields only | 19.5 ± 0.3 | – | 8.0 ± 0.2 | – |
 | XGBoost + 42 graph features (ours) / GFP + XGBoost (IBM) | **74.9 ± 0.5** | 63.2 ± 0.2 | **37.8 ± 1.1** | 27.3 ± 0.3 |
+| XGBoost + graph features + account watchlist | 74.4 ± 0.6 | – | 38.5 ± 1.8 | – |
 | GIN (plain GNN) | 49.2 ± 10.2 | 28.7 ± 1.1 | – | 7.9 ± 2.8 |
-| GIN + all four Multi-GNN adaptations | **61.7 ± 3.0** | 57.2 (Multi-GIN) | – | – |
+| GIN + all four Multi-GNN adaptations | **61.7 ± 3.0** | 57.2 (Multi-GIN) | 22.8 ± 6.7 | – |
 
 **Caution: our numbers are not directly comparable with the paper.** The Kaggle files differ from the
 paper's description:
@@ -73,6 +74,32 @@ payment pushed the model towards "laundering".
 - **Integrated Gradients vs GNNExplainer:** IG recovered twice as many correct payments as GNNExplainer
   (57% vs 28% of what was reachable).
 
+### Laundering outside the known patterns: risk tiers (HI-Small)
+
+Both models learned the textbook patterns, so laundering outside them mostly slips under the alert
+line: the GNN flags 3.1% of it and XGBoost 0.7%. But about half of it still ranks in each model's
+top 1% of scores, against under 1% of normal payments. So `src/tiers.py` sorts the test payments into
+three queues instead of one yes/no alert:
+
+| Tier | Rule | Payments per day | Precision | Known-pattern laundering | Unknown laundering |
+|---|---|---|---|---|---|
+| High: escalate | both models flag it | 116 | 94.3% | 82.1% | 0% |
+| Medium: analyst review | one model flags it, or it is in either model's top 1% | 1,401 | 3.5% | 17.5% | 57.3% |
+| Low: cleared | everything else | 100,028 | ~0% | 0.4% | 42.7% |
+
+- **"Both agree" is an almost-clean queue.** Requiring both models gives 94% precision at nearly the
+  same F1 as XGBoost alone (74.2 vs 74.9).
+- **The review queue catches 57% of the unknown laundering**, against 3% under the single alert line.
+  It costs about 1,400 reviews a day at 3.5% precision.
+- **The account watchlist adds little.** Past confirmed laundering on an account is visible only with a
+  1-day investigation delay, and it is frozen at each split boundary, so the test weeks only see
+  train+validation labels. It touches 33% of unknown cases against 12% of normal ones. As an XGBoost
+  feature it leaves F1 within noise (74.4 vs 74.9 on HI, 38.5 vs 37.8 on LI). As an escalation rule
+  (watchlisted and top 5% goes to review), it lifts unknown coverage from 57% to 70% but triples the
+  queue to about 4,700 a day.
+
+Full tables: `results/tiers/HI-Small_tiers.md`.
+
 ## Investigator view
 
 ```
@@ -101,6 +128,7 @@ into `data/raw/`.
 | 3. Build the PyG graph | `python src/graph.py HI-Small` | WSL | ~1 min |
 | 4–5. GNN ablation | `bash scripts/run_ablation.sh HI-Small` | WSL + GPU | ~8 h |
 | 6. Explain flags | `python src/explain.py HI-Small` | WSL + GPU | ~3 min |
+| 6b. Risk tiers | `python src/baseline.py HI-Small --seeds 0 --save-preds --no-log` then `python src/tiers.py HI-Small` | WSL | ~1 min |
 | 7. Investigator view | `streamlit run app/streamlit_app.py` | Windows or WSL | – |
 
 **Setup notes:**
@@ -115,22 +143,28 @@ into `data/raw/`.
 ```
 src/prepare.py     raw CSV -> parquet, account ids, temporal 60/20/20 split
 src/features.py    42 per-payment graph features (degrees, time-window fan-in/out, gaps, ...)
+                   + 4 watchlist features (past confirmed laundering, delayed and frozen per split)
 src/baseline.py    XGBoost baseline with validation-tuned threshold
 src/graph.py       PyTorch Geometric graph + cumulative train / val / test views (no leakage)
 src/gnn.py         GIN with reverse message passing, ports, edge MLPs and ego IDs
 src/explain.py     scoring, pattern checks, Integrated Gradients / GNNExplainer
+src/tiers.py       High / Medium / Low risk queues from both models + the account watchlist
 src/metrics.py     threshold tuning and metric logging
 app/               Streamlit investigator view
 scripts/           WSL setup, GPU check, ablation runner
-results/           metrics.csv, run logs, explanation outputs
+results/           metrics.csv, run logs, explanation outputs, risk tiers
 ```
 
 ## Limitations and next steps
 
 - **Synthetic data.** IBM's simulator injects textbook patterns. Real launderers adapt, and the 3.1%
-  recall on unpatterned laundering shows the blind spot.
-- **Other models still to run:** the GNN on LI-Small, and our model on IBM's own split for a fair
+  recall on unpatterned laundering shows the blind spot. XGBoost does no better (0.7%), and averaging
+  the two models only moves about 6% of unpatterned cases into the top 0.2% of scores. The risk tiers
+  above recover 57% of it, but only by paying for a large review queue.
+- **Other runs still to do:** our model on IBM's own split for a fair
   comparison with the paper.
+- **LI-Small GNN is undertrained.** Two of three seeds were still improving at the 20-epoch cap
+  (test F1 17.5 / 20.5 / 30.3), so more epochs may close part of the gap to XGBoost.
 - **Two hops only.** A 2-layer GNN sees two hops, so long cycles are caught from indirect clues rather
   than seen. More layers would help at a VRAM cost.
 - **Hybrid model:** give the GNN the time-window features that make XGBoost strong.

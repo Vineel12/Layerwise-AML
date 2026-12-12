@@ -3,8 +3,11 @@
 Usage:
     python src/baseline.py HI-Small --seeds 0 1 2
     python src/baseline.py LI-Small --seeds 0 1 2
+    python src/baseline.py HI-Small --seeds 0 1 2 --watchlist   # + past-laundering account features
 
 Appends one row per seed to results/metrics.csv.
+--save-preds also writes each test transaction's score to results/preds/<name>_xgboost_s<seed>.parquet,
+so it can be compared with the GNN transaction by transaction (e.g. on laundering outside known patterns).
 """
 from __future__ import annotations
 
@@ -46,12 +49,18 @@ def main() -> None:
     ap.add_argument("--rounds", type=int, default=2000)
     ap.add_argument("--edge-only", action="store_true",
                     help="control run: drop all graph features, keep only the transaction's own attributes")
+    ap.add_argument("--watchlist", action="store_true",
+                    help="add the account watchlist features (past confirmed laundering, see features.py)")
+    ap.add_argument("--save-preds", action="store_true", help="save test scores per transaction")
+    ap.add_argument("--no-log", action="store_true", help="don't append to results/metrics.csv")
     args = ap.parse_args()
 
     df = pd.read_parquet(PROCESSED / f"{args.name}_features.parquet")
-    feat_cols = EDGE_ONLY if args.edge_only else [c for c in df.columns if c not in META_COLS]
+    feat_cols = EDGE_ONLY if args.edge_only else [
+        c for c in df.columns if c not in META_COLS and (args.watchlist or "_wl_" not in c)]
     parts = {s: df[df["split"] == s] for s in ["train", "val", "test"]}
     y = {s: parts[s]["is_laundering"].to_numpy() for s in parts}
+    test_ids = parts["test"]["edge_id"].to_numpy()
     dm = {s: xgb.DMatrix(parts[s][feat_cols], label=y[s], feature_names=feat_cols) for s in parts}
     del df, parts
 
@@ -75,13 +84,19 @@ def main() -> None:
         thr, val_f1 = best_threshold(y["val"], p_val)
         row = {
             "time": datetime.now().isoformat(timespec="seconds"), "dataset": args.name,
-            "model": "xgboost-edge-only" if args.edge_only else "xgboost",
+            "model": "xgboost-edge-only" if args.edge_only else "xgboost+watchlist" if args.watchlist else "xgboost",
             "flags": f"depth={args.max_depth},lr={args.lr},pos_w={pos_weight:.1f}", "seed": seed,
             "best_iter": booster.best_iteration, "threshold": round(thr, 4),
             "val_f1": round(val_f1 * 100, 2),
             **test_scores(y["test"], p_test, thr),
         }
-        log_row(row)
+        if not args.no_log:
+            log_row(row)
+        if args.save_preds:
+            out = Path("results/preds")
+            out.mkdir(parents=True, exist_ok=True)
+            pd.DataFrame({"edge_id": test_ids, "prob": p_test, "flagged": p_test >= thr}).to_parquet(
+                out / f"{args.name}_{row['model']}_s{seed}.parquet", index=False)
         print(f"seed {seed}: val F1 {row['val_f1']} | test F1 {row['test_f1']} "
               f"(P {row['test_precision']} / R {row['test_recall']}) | PR-AUC {row['test_pr_auc']} "
               f"| {booster.best_iteration} trees | {time.time() - t0:.0f}s")

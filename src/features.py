@@ -7,6 +7,8 @@ Usage:
 No-leakage rule (cumulative graph views, as in the papers):
     train rows get features computed on the train-period graph only,
     val rows on train+val, test rows on the full graph. A row never sees edges from a later split.
+    Watchlist columns (*_wl_*) use past laundering *labels*; see watchlist_features for their guard.
+    baseline.py leaves them out unless --watchlist is passed.
 
 Output: data/processed/<name>_features.parquet  (edge_id, split, is_laundering, features...)
 """
@@ -20,6 +22,7 @@ import numpy as np
 import pandas as pd
 
 DAY = 24 * 60  # timestamps are in minutes
+LABEL_DELAY = DAY  # a laundering label is "known" only 1 day after the payment (investigation time)
 PROCESSED = Path("data/processed")
 SPLITS = ["train", "val", "test"]
 
@@ -112,6 +115,38 @@ def view_features(v: pd.DataFrame, n_nodes: int, node_bank: np.ndarray) -> dict[
     return f
 
 
+# ---------- watchlist: has this account been caught laundering before? ----------
+
+def watchlist_features(df: pd.DataFrame, split_rank: np.ndarray) -> dict[str, np.ndarray]:
+    """Past *confirmed* laundering on the sender / receiver, without peeking at answers we wouldn't have.
+
+    A label counts as known only if (1) the laundering payment is at least LABEL_DELAY old (investigations
+    take time) and (2) it lies in an earlier split than the row: val rows see train labels only, test rows
+    see train+val labels only. So the model is never scored on a period whose labels it was given.
+    """
+    src, dst, t = df["src"].to_numpy(), df["dst"].to_numpy(), df["t"].to_numpy()
+    bad = df["is_laundering"].to_numpy() == 1
+    # Every (account, minute) at which an account took part in laundering, as sender or receiver
+    events = np.sort(np.concatenate([_keys(src[bad], t[bad]), _keys(dst[bad], t[bad])]))
+    split_start = np.array([t[split_rank == r].min() for r in range(len(SPLITS))])
+    cutoff = t - LABEL_DELAY
+    later = split_rank > 0
+    cutoff[later] = np.minimum(cutoff[later], split_start[split_rank[later]])  # freeze labels at split start
+    cutoff = np.maximum(cutoff, 0)  # keys can't hold negative minutes; cutoff 0 simply means "nothing known"
+
+    f = {}
+    for role, acct in (("src", src), ("dst", dst)):
+        hi = np.searchsorted(events, _keys(acct, cutoff), side="left")   # events strictly before cutoff
+        lo = np.searchsorted(events, _keys(acct, np.zeros_like(t)), side="left")
+        f[f"{role}_wl_hits"] = (hi - lo).astype(np.float32)
+        last = events[np.clip(hi - 1, 0, None)]
+        seen = hi > lo
+        days = np.full(len(t), np.nan, dtype=np.float32)
+        days[seen] = ((t[seen] - (last[seen] & 0xFFFFFFFF)) / DAY).astype(np.float32)
+        f[f"{role}_wl_days_since"] = days
+    return f
+
+
 def build(name: str) -> pd.DataFrame:
     cols = ["edge_id", "timestamp", "src", "dst", "amount_paid", "amount_received",
             "payment_currency", "receiving_currency", "payment_format", "is_laundering", "split"]
@@ -122,6 +157,8 @@ def build(name: str) -> pd.DataFrame:
     df["t"] = ((df["timestamp"] - df["timestamp"].min()).dt.total_seconds() // 60).astype(np.int64)
     df = df.drop(columns="timestamp")
     split_rank = df["split"].cat.codes.to_numpy()  # 0 train, 1 val, 2 test
+    wl = pd.DataFrame(watchlist_features(df, split_rank))
+    wl.insert(0, "edge_id", df["edge_id"].to_numpy())
 
     parts = []
     for rank, split in enumerate(SPLITS):
@@ -137,7 +174,7 @@ def build(name: str) -> pd.DataFrame:
         print(f"{split}: view {len(view):,} edges -> {keep.sum():,} rows, {len(feats)} features "
               f"({time.time() - t0:.0f}s)")
         del view, feats
-    out = pd.concat(parts, ignore_index=True)
+    out = pd.concat(parts, ignore_index=True).merge(wl, on="edge_id", how="left")
     out["split"] = pd.Categorical(out["split"], categories=SPLITS)
     return out
 

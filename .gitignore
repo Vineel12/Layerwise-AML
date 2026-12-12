@@ -14,3 +14,7 @@ __pycache__/
 checkpoints/
 wandb/
 *.pt
+
+# per-transaction scores (large; regenerate with baseline.py --save-preds / tiers.py)
+results/preds/
+results/tiers/*.parquet

@@ -26,3 +26,12 @@ time,dataset,model,flags,seed,best_iter,threshold,val_f1,test_f1,test_precision,
 2026-12-09T12:13:15,HI-Small,gin+rmp+ports+emlps+ego,"h=66,L=2,nb=100,bs=4096,lr=0.006,pos_w=6.27",0,7,0.5424,55.94,58.66,60.67,56.79,59.94
 2026-12-09T13:18:56,HI-Small,gin+rmp+ports+emlps+ego,"h=66,L=2,nb=100,bs=4096,lr=0.006,pos_w=6.27",1,14,0.9611,61.05,62.01,56.52,68.69,62.76
 2026-12-09T14:11:00,HI-Small,gin+rmp+ports+emlps+ego,"h=66,L=2,nb=100,bs=4096,lr=0.006,pos_w=6.27",2,10,0.9129,60.2,64.57,62.35,66.96,68.14
+2026-12-10T11:13:34,LI-Small,gin+rmp+ports+emlps+ego,"h=66,L=2,nb=100,bs=4096,lr=0.006,pos_w=6.27",0,20,0.8242,29.7,17.53,15.74,19.78,14.79
+2026-12-10T12:51:38,LI-Small,gin+rmp+ports+emlps+ego,"h=66,L=2,nb=100,bs=4096,lr=0.006,pos_w=6.27",1,20,0.9073,25.99,20.49,15.38,30.7,22.74
+2026-12-10T14:11:31,LI-Small,gin+rmp+ports+emlps+ego,"h=66,L=2,nb=100,bs=4096,lr=0.006,pos_w=6.27",2,11,0.5084,31.49,30.32,28.06,32.97,31.49
+2026-12-12T05:36:31,HI-Small,xgboost+watchlist,"depth=8,lr=0.05,pos_w=36.4",0,694,0.6552,69.1,75.02,89.2,64.74,73.96
+2026-12-12T05:36:49,HI-Small,xgboost+watchlist,"depth=8,lr=0.05,pos_w=36.4",1,463,0.7823,68.85,74.32,90.91,62.85,74.17
+2026-12-12T05:37:09,HI-Small,xgboost+watchlist,"depth=8,lr=0.05,pos_w=36.4",2,533,0.7502,69.39,73.81,90.68,62.24,74.21
+2026-12-12T05:39:08,LI-Small,xgboost+watchlist,"depth=8,lr=0.05,pos_w=47.9",0,1028,0.4867,35.46,40.62,70.4,28.54,35.06
+2026-12-12T05:39:24,LI-Small,xgboost+watchlist,"depth=8,lr=0.05,pos_w=47.9",1,265,0.8218,33.03,37.51,66.94,26.05,34.07
+2026-12-12T05:39:48,LI-Small,xgboost+watchlist,"depth=8,lr=0.05,pos_w=47.9",2,489,0.7728,34.57,37.36,76.08,24.76,34.42
