@@ -3,6 +3,7 @@
 Usage:
     python src/prepare.py data/raw/HI-Small_Trans.csv
     python src/prepare.py data/raw/LI-Small_Trans.csv
+    python src/prepare.py data/raw/HI-Small_Trans.csv --split ibm   # IBM Multi-GNN's day split -> HI-Small-ibm
 
 Outputs (in data/processed/):
     <name>.parquet           one row per transaction, sorted by time, with src/dst node ids and split
@@ -11,6 +12,7 @@ Outputs (in data/processed/):
 from __future__ import annotations
 
 import argparse
+import itertools
 from pathlib import Path
 
 import numpy as np
@@ -85,6 +87,29 @@ def add_temporal_split(df: pd.DataFrame) -> pd.DataFrame:
     return df
 
 
+def add_ibm_day_split(df: pd.DataFrame) -> pd.DataFrame:
+    """IBM Multi-GNN's split: cut only at day boundaries (days counted from the first payment).
+
+    Tries every pair of cut days and keeps the one whose train/val/test shares are closest to 60/20/20
+    (smallest worst-case relative error), as in Multi-GNN's data_loading.py.
+    """
+    df = df.sort_values("timestamp", kind="stable").reset_index(drop=True)
+    day = ((df["timestamp"] - df["timestamp"].min()).dt.total_seconds() // 86400).astype(int).to_numpy()
+    per_day = np.bincount(day)
+    best, best_err = None, np.inf
+    for i, j in itertools.combinations(range(len(per_day)), 2):
+        sizes = np.array([per_day[:i].sum(), per_day[i:j].sum(), per_day[j:].sum()])
+        err = np.max(np.abs(sizes / sizes.sum() - SPLIT_FRACTIONS) / SPLIT_FRACTIONS)
+        if err < best_err:
+            best, best_err = (i, j), err
+    i, j = best
+    split_idx = (day >= i).astype(int) + (day >= j).astype(int)
+    df["split"] = pd.Categorical(SPLIT_NAMES[split_idx], categories=list(SPLIT_NAMES))
+    print(f"IBM day split: train days 0-{i - 1}, val {i}-{j - 1}, test {j}-{len(per_day) - 1} "
+          f"(worst share error {best_err:.1%})")
+    return df
+
+
 def clean_types(df: pd.DataFrame) -> pd.DataFrame:
     df["timestamp"] = pd.to_datetime(df["timestamp"], format="%Y/%m/%d %H:%M")
     for col in ["receiving_currency", "payment_currency", "payment_format"]:
@@ -109,11 +134,18 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("csv", type=Path, help="e.g. data/raw/HI-Small_Trans.csv")
     ap.add_argument("--out-dir", type=Path, default=Path("data/processed"))
+    ap.add_argument("--split", choices=["time", "ibm"], default="time",
+                    help="time: cut at the 60%%/80%% payment marks (default); ibm: IBM's whole-day cut, "
+                         "saved as <name>-ibm so both versions can coexist")
     args = ap.parse_args()
 
     name = args.csv.stem.removesuffix("_Trans")  # HI-Small_Trans -> HI-Small
     df = clean_types(load_csv(args.csv))
-    df = add_temporal_split(df)
+    if args.split == "ibm":
+        df = add_ibm_day_split(df)
+        name += "-ibm"
+    else:
+        df = add_temporal_split(df)
     df, accounts = add_node_ids(df)
     df.insert(0, "edge_id", np.arange(len(df), dtype=np.int64))
 

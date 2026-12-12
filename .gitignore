@@ -22,3 +22,6 @@ results/tiers/*.parquet
 # local assistant files
 CLAUDE.md
 .claude/
+
+# personal study notes
+STUDY_NOTES.md

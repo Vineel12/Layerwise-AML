@@ -26,7 +26,17 @@ paper's description:
 - **HI-Small:** 5,177 laundering payments over 18 days, against about 3.6K over 10 days in the paper.
 - **Split:** our 60/20/20 split by time puts more laundering in the test weeks (1 in 565 payments, against 1 in 1,326 in training).
 
-A run on IBM's own split is still to do.
+**Does the split explain the gap? No.** We reran on IBM's own cut (`prepare.py --split ibm`: whole days only,
+the cut-day pair closest to 60/20/20; HI-Small gives days 0–5 / 6–7 / 8–17):
+
+| Model (test F1) | HI-Small, our split | HI-Small, IBM split | LI-Small, our split | LI-Small, IBM split |
+|---|---|---|---|---|
+| XGBoost + 42 graph features | 74.9 ± 0.5 | **76.2 ± 1.0** | 37.8 ± 1.1 | **42.1 ± 0.3** |
+| GIN + all four adaptations | 61.7 ± 3.0 | 57.2 ± 5.9 | 22.8 ± 6.7 | – |
+
+On IBM's split XGBoost scores slightly higher, so our lead over the paper's 63.2 comes from the Kaggle data
+release, not from how we cut the time line. The GNN lands at 57.2, the paper's Multi-GIN figure, but its
+seeds spread widely (55.4 / 52.4 / 63.8), so that match is partly luck.
 
 ### Ablation: what each graph adaptation adds (HI-Small)
 
@@ -174,8 +184,8 @@ results/           metrics.csv, run logs, explanation outputs, risk tiers
   recall on unpatterned laundering shows the blind spot. XGBoost does no better (0.7%), and averaging
   the two models only moves about 6% of unpatterned cases into the top 0.2% of scores. The risk tiers
   above recover 57% of it, but only by paying for a large review queue.
-- **Other runs still to do:** our model on IBM's own split for a fair
-  comparison with the paper.
+- **GNN seeds vary a lot.** On IBM's split the three GNN seeds score 52.4–63.8; two stopped at epoch 6.
+  More seeds, or averaging several models, would give a steadier number.
 - **LI-Small GNN is undertrained.** Two of three seeds were still improving at the 20-epoch cap
   (test F1 17.5 / 20.5 / 30.3), so more epochs may close part of the gap to XGBoost.
 - **Two hops only.** A 2-layer GNN sees two hops, so long cycles are caught from indirect clues rather
