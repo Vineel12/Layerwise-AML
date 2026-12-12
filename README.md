@@ -74,6 +74,16 @@ payment pushed the model towards "laundering".
 - **Integrated Gradients vs GNNExplainer:** IG recovered twice as many correct payments as GNNExplainer
   (57% vs 28% of what was reachable).
 
+### A caught cycle
+
+![A laundering cycle the GNN flagged on every hop](docs/cycle.png)
+
+Over 3.4 days about 50,000 Saudi Riyal moves through 11 accounts by ACH and comes back to A. A model
+that judges one payment at a time sees eleven ordinary transfers. The GNN flags every hop with
+probability above 0.99. It can't see the whole 11-hop loop with only 2 layers, so it is reacting to
+local signs of layering. Each account passes the money on within a day (often within a few hours),
+mostly at 48–53K, and every hop is ACH. Redraw it with `python scripts/plot_cycle.py`.
+
 ### Laundering outside the known patterns: risk tiers (HI-Small)
 
 Both models learned the textbook patterns, so laundering outside them mostly slips under the alert
@@ -151,7 +161,7 @@ src/explain.py     scoring, pattern checks, Integrated Gradients / GNNExplainer
 src/tiers.py       High / Medium / Low risk queues from both models + the account watchlist
 src/metrics.py     threshold tuning and metric logging
 app/               Streamlit investigator view
-scripts/           WSL setup, GPU check, ablation runner
+scripts/           WSL setup, GPU check, ablation runner, README cycle figure
 results/           metrics.csv, run logs, explanation outputs, risk tiers
 ```
 
