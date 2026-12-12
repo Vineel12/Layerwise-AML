@@ -18,3 +18,7 @@ wandb/
 # per-transaction scores (large; regenerate with baseline.py --save-preds / tiers.py)
 results/preds/
 results/tiers/*.parquet
+
+# local assistant files
+CLAUDE.md
+.claude/
