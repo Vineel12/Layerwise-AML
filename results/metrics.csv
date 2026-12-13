@@ -62,3 +62,8 @@ time,dataset,model,flags,seed,best_iter,threshold,val_f1,test_f1,test_precision,
 2026-12-12T14:05:00,HI-Small,rankavg(xgb+gnn),,2,,0.9992,66.74,63.55,98.37,46.94,75.61
 2026-12-12T14:05:01,HI-Small,blend(xgb+gnn),"w_xgb=0.45,w_gnn=0.33",2,,0.2981,69.07,75.66,81.46,70.63,76.84
 2026-12-12T14:05:01,HI-Small,stack(xgb+gnn),"depth=4,trees=211,cols=69",2,,0.8989,66.96,72.18,76.13,68.63,74.02
+2026-12-12T15:47:22,HI-Small,gin+rmp+ports+emlps+ego+plateau,"h=66,L=2,nb=100,bs=4096,lr=0.006,pos_w=6.27",0,7,0.6652,57.24,53.02,46.06,62.46,55.07
+2026-12-12T17:07:21,HI-Small,gin+rmp+ports+emlps+ego+plateau,"h=66,L=2,nb=100,bs=4096,lr=0.006,pos_w=6.27",1,17,0.4124,60.77,58.69,54.19,64.02,64.13
+2026-12-12T19:22:54,HI-Small,gin+rmp+ports+emlps+ego+prauc,"h=66,L=2,nb=100,bs=4096,lr=0.006,pos_w=6.27",0,12,0.6814,57.19,58.26,53.04,64.63,62.94
+2026-12-12T20:31:45,HI-Small,gin+rmp+ports+emlps+ego+prauc,"h=66,L=2,nb=100,bs=4096,lr=0.006,pos_w=6.27",1,16,0.698,62.22,60.51,55.35,66.74,65.42
+2026-12-12T21:22:55,HI-Small,gin+rmp+ports+emlps+ego+prauc,"h=66,L=2,nb=100,bs=4096,lr=0.006,pos_w=6.27",2,9,0.3595,57.17,57.57,51.52,65.24,64.08

@@ -207,7 +207,10 @@ results/           metrics.csv, run logs, explanation outputs, risk tiers
   the two models only moves about 6% of unpatterned cases into the top 0.2% of scores. The risk tiers
   above recover 57% of it, but only by paying for a large review queue.
 - **GNN seeds vary a lot.** On IBM's split the three GNN seeds score 52.4–63.8; two stopped at epoch 6.
-  More seeds, or averaging several models, would give a steadier number.
+  Two fixes didn't remove the swings. Halving the learning rate on plateaus (`--lr-plateau`) lowered test
+  F1 on both seeds tried. Picking the epoch by validation PR-AUC (`--select-on prauc`) cut the spread to
+  58.8 ± 1.5 F1 / 64.1 ± 1.2 PR-AUC, but lowered mean F1 by 2.9. Averaging several models is the next thing
+  to try.
 - **LI-Small GNN is undertrained.** Two of three seeds were still improving at the 20-epoch cap
   (test F1 17.5 / 20.5 / 30.3), so more epochs may close part of the gap to XGBoost.
 - **Two hops only.** A 2-layer GNN sees two hops, so long cycles are caught from indirect clues rather

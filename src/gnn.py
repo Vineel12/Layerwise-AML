@@ -3,6 +3,8 @@
 Run inside WSL (conda env `aml`):
     python src/gnn.py HI-Small --seeds 0 1 2                                         # plain GIN
     python src/gnn.py HI-Small --seeds 0 1 2 --reverse-mp --ports --emlps --ego      # full Multi-GIN
+    ... --lr-plateau --epochs 30 --patience 6                                        # + learning-rate decay
+    ... --select-on prauc                                                            # pick epoch by val PR-AUC
 
 How one training step works:
     1. LinkNeighborLoader picks 8,192 target transactions and samples up to 100 + 100 neighbouring
@@ -38,6 +40,7 @@ import pandas as pd  # import before torch: import-order quirk in these versions
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
+from sklearn.metrics import average_precision_score
 from torch_geometric.data import Data
 from torch_geometric.loader import LinkNeighborLoader
 from torch_geometric.nn import GINEConv
@@ -204,9 +207,13 @@ def train_one_seed(g, args, seed, dev):
     model = MultiGIN(g.cat_sizes, g.edge_attr.shape[1], args.hidden, args.layers, args.dropout,
                      args.final_dropout, args.reverse_mp, args.emlps, args.ego).to(dev)
     opt = torch.optim.Adam(model.parameters(), lr=args.lr)
+    # --lr-plateau: halve the step size whenever val F1 hasn't improved for 2 epochs, so late training
+    # settles into a good solution instead of overshooting it (val F1 swung by 30 points at a fixed rate)
+    sched = (torch.optim.lr_scheduler.ReduceLROnPlateau(opt, mode="max", factor=0.5, patience=2)
+             if args.lr_plateau else None)
     class_w = torch.tensor([1.0, args.pos_weight], device=dev)
 
-    best = {"val_f1": -1.0}
+    best = {"val_f1": -1.0, "score": -1.0}
     bad_epochs = 0
     for epoch in range(1, args.epochs + 1):
         t0 = time.time()
@@ -227,13 +234,20 @@ def train_one_seed(g, args, seed, dev):
         loader, idx = loaders["val"]
         y_val, p_val = predict(model, loader, views["val"][0], idx, dev, args)
         thr, val_f1 = best_threshold(y_val, p_val)
+        val_ap = average_precision_score(y_val, p_val)
+        # what decides "best epoch" (and early stopping): threshold-tuned F1 by default, or --select-on prauc,
+        # which scores the whole ranking and so jumps around less from epoch to epoch
+        score = val_ap if args.select_on == "prauc" else val_f1
+        if sched:
+            sched.step(score)
         mem = torch.cuda.max_memory_allocated() / 1e9 if dev.type == "cuda" else 0
         res = torch.cuda.max_memory_reserved() / 1e9 if dev.type == "cuda" else 0
-        print(f"  epoch {epoch:>2} | loss {total / max(n, 1):.4f} | val F1 {val_f1 * 100:5.2f} "
-              f"| {time.time() - t0:.0f}s | peak VRAM {mem:.2f} GB used / {res:.2f} GB reserved", flush=True)
+        print(f"  epoch {epoch:>2} | loss {total / max(n, 1):.4f} | val F1 {val_f1 * 100:5.2f} | val PR-AUC {val_ap * 100:5.2f} "
+              f"| lr {opt.param_groups[0]['lr']:.4g} | {time.time() - t0:.0f}s | peak VRAM {mem:.2f} GB used / {res:.2f} GB reserved", flush=True)
 
-        if val_f1 > best["val_f1"]:
-            best = {"val_f1": val_f1, "thr": thr, "epoch": epoch, "state": copy.deepcopy(model.state_dict())}
+        if score > best["score"]:
+            best = {"val_f1": val_f1, "score": score, "thr": thr, "epoch": epoch,
+                    "state": copy.deepcopy(model.state_dict())}
             bad_epochs = 0
         else:
             bad_epochs += 1
@@ -273,6 +287,10 @@ def main() -> None:
     ap.add_argument("--neighbors", type=int, default=100, help="sampled neighbours per hop")
     ap.add_argument("--batch-size", type=int, default=8192)
     ap.add_argument("--lr", type=float, default=0.006)
+    ap.add_argument("--select-on", choices=["f1", "prauc"], default="f1",
+                    help="val metric that picks the best epoch (saved as model '...+prauc' when prauc)")
+    ap.add_argument("--lr-plateau", action="store_true",
+                    help="halve the learning rate after 2 epochs without val gain (saved as model '...+plateau')")
     ap.add_argument("--pos-weight", type=float, default=6.27, help="loss weight on laundering edges")
     ap.add_argument("--dropout", type=float, default=0.01)
     ap.add_argument("--final-dropout", type=float, default=0.1)
@@ -283,7 +301,8 @@ def main() -> None:
     args = ap.parse_args()
     adaptations = [n for n, on in (("rmp", args.reverse_mp), ("ports", args.ports),
                                    ("emlps", args.emlps), ("ego", args.ego)) if on]
-    args.model_name = "+".join(["gin"] + adaptations)
+    args.model_name = "+".join(["gin"] + adaptations + (["plateau"] if args.lr_plateau else [])
+                               + (["prauc"] if args.select_on == "prauc" else []))
 
     dev = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     g = load(args.name)
