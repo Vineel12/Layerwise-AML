@@ -57,6 +57,23 @@ and F1 by 1.8 on IBM's split (within noise on ours). It gives XGBoost roughly 1.
 richer stack does worse: learning 69 inputs from the validation weeks' ~1,100 laundering cases overfits.
 Equal-weight rank averaging lets the weaker GNN drag the ranking down.
 
+### Averaging GNN seeds
+
+Each GNN seed makes different random mistakes, so averaging their scores cancels part of the noise
+([`src/ensemble.py`](src/ensemble.py)). No retraining is needed: it reuses the saved scores, and the
+F1 cut-off is tuned on validation for the averaged score.
+
+| Test F1 (PR-AUC) | HI-Small, our split | HI-Small, IBM split |
+|---|---|---|
+| One GNN seed (mean of 3) | 61.5 ± 2.4 (63.6) | 56.8 ± 5.8 (63.9) |
+| 2 seeds, log-odds averaged (mean of the 3 pairs) | 64.6 ± 1.8 (71.0) | 63.6 ± 1.4 (70.6) |
+| **3 seeds, log-odds averaged** | **64.8 (72.6)** | **66.9 (72.5)** |
+| 3 seeds, probabilities averaged | 66.6 (68.4) | 65.9 (68.5) |
+
+Averaging is the first fix that makes the GNN both better and steadier: +3 to +10 F1 and +9 PR-AUC over
+one seed. Averaging log-odds gives the higher PR-AUC every time, so it is the default. The GNN ensemble
+is still about 10 F1 below XGBoost alone.
+
 ### Ablation: what each graph adaptation adds (HI-Small)
 
 | Model | F1 | Precision | Recall | PR-AUC |
@@ -172,6 +189,7 @@ into `data/raw/`.
 | 6. Explain flags | `python src/explain.py HI-Small` | WSL + GPU | ~3 min |
 | 6b. Risk tiers | `python src/baseline.py HI-Small --seeds 0 --save-preds --no-log` then `python src/tiers.py HI-Small` | WSL | ~1 min |
 | 6c. Combine GNN + XGBoost | `python src/baseline.py HI-Small --seeds 0 1 2 --save-preds --no-log`, `python src/score_gnn.py HI-Small`, then `python src/stack.py HI-Small` | WSL + GPU | ~10 min |
+| 6d. Average GNN seeds | `python src/ensemble.py HI-Small` (after `score_gnn.py`) | WSL | ~1 min |
 | 7. Investigator view | `bash scripts/run_app.sh` | WSL (browser on Windows) | – |
 
 **Setup notes:**
@@ -194,6 +212,7 @@ src/explain.py     scoring, pattern checks, Integrated Gradients / GNNExplainer
 src/tiers.py       High / Medium / Low risk queues from both models + the account watchlist
 src/score_gnn.py   saves GNN val/test scores + 25-number embeddings per payment
 src/stack.py       combines GNN and XGBoost, trained on the validation weeks only
+src/ensemble.py    averages several GNN seeds' scores
 src/metrics.py     threshold tuning and metric logging
 app/               Streamlit investigator view
 scripts/           WSL setup, GPU check, ablation runner, app launcher, README cycle figure
@@ -209,8 +228,8 @@ results/           metrics.csv, run logs, explanation outputs, risk tiers
 - **GNN seeds vary a lot.** On IBM's split the three GNN seeds score 52.4–63.8; two stopped at epoch 6.
   Two fixes didn't remove the swings. Halving the learning rate on plateaus (`--lr-plateau`) lowered test
   F1 on both seeds tried. Picking the epoch by validation PR-AUC (`--select-on prauc`) cut the spread to
-  58.8 ± 1.5 F1 / 64.1 ± 1.2 PR-AUC, but lowered mean F1 by 2.9. Averaging several models is the next thing
-  to try.
+  58.8 ± 1.5 F1 / 64.1 ± 1.2 PR-AUC, but lowered mean F1 by 2.9. Averaging the three seeds' scores
+  works best (see "Averaging GNN seeds"), at the cost of training and running three models.
 - **LI-Small GNN is undertrained.** Two of three seeds were still improving at the 20-epoch cap
   (test F1 17.5 / 20.5 / 30.3), so more epochs may close part of the gap to XGBoost.
 - **Two hops only.** A 2-layer GNN sees two hops, so long cycles are caught from indirect clues rather
