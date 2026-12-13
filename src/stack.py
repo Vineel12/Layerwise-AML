@@ -9,6 +9,10 @@ then
 Why validation, not training: both base models learned from the training weeks, so their scores there are
 over-confident. Only on validation are both scores honest, so that is where the combiner learns.
 
+With --gnn-ensemble, the GNN score is the 3-seed ensemble instead (log-odds averaged over all --seeds,
+as in ensemble.py); the stack still uses GNN seed s's embedding, since embeddings of different seeds
+don't line up.
+
 Three combiners, simplest first (seed s pairs XGBoost seed s with GNN seed s):
     rankavg   average the two models' percentile ranks; nothing learned
     blend     logistic regression on the two scores (2 weights + 1 bias, learned on val)
@@ -42,8 +46,20 @@ def logit(p: np.ndarray) -> np.ndarray:
     return np.log(p / (1 - p))
 
 
-def load_seed(name: str, seed: int, feats: pd.DataFrame) -> dict[str, pd.DataFrame]:
+def gnn_ensemble(name: str, seeds: list[int]) -> pd.DataFrame:
+    """Per edge: the GNN seeds' log-odds averaged, turned back into a probability."""
+    parts = [pd.read_parquet(PREDS / f"{name}_gnn_s{s}.parquet", columns=["edge_id", "prob"]).set_index("edge_id")
+             ["prob"] for s in seeds]
+    z = pd.concat(parts, axis=1, join="inner", keys=[f"s{s}" for s in seeds])
+    assert len(z) == len(parts[0]), "seeds scored different edges"
+    mean_logit = np.mean([logit(z[c].to_numpy()) for c in z.columns], axis=0)
+    return pd.DataFrame({"edge_id": z.index, "gnn_prob": 1 / (1 + np.exp(-mean_logit))})
+
+
+def load_seed(name: str, seed: int, feats: pd.DataFrame, ens: pd.DataFrame | None = None) -> dict[str, pd.DataFrame]:
     gnn = pd.read_parquet(PREDS / f"{name}_gnn_s{seed}.parquet").rename(columns={"prob": "gnn_prob"})
+    if ens is not None:  # swap this seed's GNN score for the ensemble's, keep its embedding
+        gnn = gnn.drop(columns="gnn_prob").merge(ens, on="edge_id")
     out = {}
     for s, suffix in (("val", "_val"), ("test", "")):
         x = pd.read_parquet(PREDS / f"{name}_xgboost_s{seed}{suffix}.parquet", columns=["edge_id", "prob"])
@@ -108,7 +124,10 @@ def main() -> None:
     ap.add_argument("name")
     ap.add_argument("--seeds", type=int, nargs="+", default=[0, 1, 2])
     ap.add_argument("--no-log", action="store_true")
+    ap.add_argument("--gnn-ensemble", action="store_true", help="use the all-seeds GNN ensemble as the GNN score")
     args = ap.parse_args()
+    ens = gnn_ensemble(args.name, args.seeds) if args.gnn_ensemble else None
+    gtag = "gnnens" if args.gnn_ensemble else "gnn"
 
     feats = pd.read_parquet(PROCESSED / f"{args.name}_features.parquet")
     feats = feats[feats["split"].isin(["val", "test"])]
@@ -120,7 +139,7 @@ def main() -> None:
 
     results = []
     for seed in args.seeds:
-        d = load_seed(args.name, seed, feats)
+        d = load_seed(args.name, seed, feats, ens)
         val, test = d["val"], d["test"]
         y_val, y_test = val["is_laundering"].to_numpy(), test["is_laundering"].to_numpy()
         emb_cols = [c for c in val.columns if c.startswith("emb_")]
@@ -136,7 +155,7 @@ def main() -> None:
         for method, (p_val, p_test, note) in scored.items():
             thr, val_f1 = best_threshold(y_val, p_val)
             row = {"time": datetime.now().isoformat(timespec="seconds"), "dataset": args.name,
-                   "model": {"xgb": "xgboost", "gnn": "gin+rmp+ports+emlps+ego"}.get(method, f"{method}(xgb+gnn)"),
+                   "model": {"xgb": "xgboost", "gnn": "gin+rmp+ports+emlps+ego"}.get(method, f"{method}(xgb+{gtag})"),
                    "flags": note, "seed": seed, "best_iter": "", "threshold": round(thr, 4),
                    "val_f1": round(val_f1 * 100, 2), **test_scores(y_test, p_test, thr)}
             results.append({"method": method, **row})

@@ -74,6 +74,19 @@ Averaging is the first fix that makes the GNN both better and steadier: +3 to +1
 one seed. Averaging log-odds gives the higher PR-AUC every time, so it is the default. The GNN ensemble
 is still about 10 F1 below XGBoost alone.
 
+Feeding the ensemble into the combiners instead of one GNN seed (`python src/stack.py HI-Small --gnn-ensemble`;
+each XGBoost seed is paired with the same 3-seed GNN ensemble):
+
+| Test F1 (PR-AUC), 3 seeds | HI-Small, our split | HI-Small, IBM split |
+|---|---|---|
+| Blend with one GNN seed (from above) | 75.1 ± 0.9 (76.1 ± 1.0) | 78.0 ± 0.6 (78.8 ± 0.9) |
+| **Blend with the GNN ensemble** | **75.8 ± 0.7 (77.1 ± 0.1)** | **78.0 ± 0.9 (79.4 ± 0.1)** |
+| Stack with the GNN ensemble | 69.8 ± 4.8 (73.8) | 73.1 ± 2.4 (76.2) |
+
+The blend gains about 1 PR-AUC on our split and 0.6 on IBM's, and its PR-AUC barely moves between seeds
+(± 0.1). F1 is +0.7 on ours and level on IBM's, which is within noise. The blend now weighs the two
+models about equally (it gave XGBoost about 1.5× the GNN's weight before). The stack still overfits.
+
 ### Ablation: what each graph adaptation adds (HI-Small)
 
 | Model | F1 | Precision | Recall | PR-AUC |
@@ -189,7 +202,7 @@ into `data/raw/`.
 | 6. Explain flags | `python src/explain.py HI-Small` | WSL + GPU | ~3 min |
 | 6b. Risk tiers | `python src/baseline.py HI-Small --seeds 0 --save-preds --no-log` then `python src/tiers.py HI-Small` | WSL | ~1 min |
 | 6c. Combine GNN + XGBoost | `python src/baseline.py HI-Small --seeds 0 1 2 --save-preds --no-log`, `python src/score_gnn.py HI-Small`, then `python src/stack.py HI-Small` | WSL + GPU | ~10 min |
-| 6d. Average GNN seeds | `python src/ensemble.py HI-Small` (after `score_gnn.py`) | WSL | ~1 min |
+| 6d. Average GNN seeds | `python src/ensemble.py HI-Small`, then `python src/stack.py HI-Small --gnn-ensemble` (after 6c) | WSL + GPU | ~5 min |
 | 7. Investigator view | `bash scripts/run_app.sh` | WSL (browser on Windows) | – |
 
 **Setup notes:**
