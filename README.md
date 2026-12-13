@@ -87,6 +87,27 @@ The blend gains about 1 PR-AUC on our split and 0.6 on IBM's, and its PR-AUC bar
 (± 0.1). F1 is +0.7 on ours and level on IBM's, which is within noise. The blend now weighs the two
 models about equally (it gave XGBoost about 1.5× the GNN's weight before). The stack still overfits.
 
+### Money-flow features
+
+The original features count payments around a transaction but never compare amounts, and they mix
+currencies (one Bitcoin is about $11,900, one yen about $0.009). 13 `flow_` features convert every
+amount to US dollars, using exchange rates read off the data's own cross-currency payments. They then ask
+whether money passes through: how much the sender received in the last 1 or 3 days, how much the receiver
+sends on, the ratio of each to this payment, and how many payments of about the same size (±10–20%)
+came in just before or go out just after. They are used only with `--flow`.
+
+| Test F1 (PR-AUC), 3 seeds | HI-Small, our split | HI-Small, IBM split |
+|---|---|---|
+| XGBoost | 74.9 ± 0.5 (74.4) | 76.2 ± 1.0 (76.9) |
+| XGBoost + flow features | 74.8 ± 0.4 (75.3) | 76.3 ± 0.0 (77.2) |
+| Blend: XGBoost + GNN ensemble | 75.8 ± 0.7 (77.1) | 78.0 ± 0.9 (79.4) |
+| **Blend: XGBoost + flow + GNN ensemble** | **76.6 ± 0.3 (78.2)** | **78.5 ± 0.3 (80.5)** |
+
+On its own, XGBoost gains about 1 PR-AUC on our split, 0.3 on IBM's, and 2 points of validation F1, but
+test F1 stays level. In the blend, the gains add up: +0.8 / +0.5 F1 and +1.1 PR-AUC on both splits, with
+a smaller spread across seeds. "Similar amount received just before" ranks among XGBoost's 10 most-used
+features.
+
 ### Ablation: what each graph adaptation adds (HI-Small)
 
 | Model | F1 | Precision | Recall | PR-AUC |
@@ -203,6 +224,7 @@ into `data/raw/`.
 | 6b. Risk tiers | `python src/baseline.py HI-Small --seeds 0 --save-preds --no-log` then `python src/tiers.py HI-Small` | WSL | ~1 min |
 | 6c. Combine GNN + XGBoost | `python src/baseline.py HI-Small --seeds 0 1 2 --save-preds --no-log`, `python src/score_gnn.py HI-Small`, then `python src/stack.py HI-Small` | WSL + GPU | ~10 min |
 | 6d. Average GNN seeds | `python src/ensemble.py HI-Small`, then `python src/stack.py HI-Small --gnn-ensemble` (after 6c) | WSL + GPU | ~5 min |
+| 6e. Money-flow features | `python src/features.py HI-Small`, `python src/baseline.py HI-Small --seeds 0 1 2 --flow --save-preds`, then `python src/stack.py HI-Small --xgb xgboost+flow --gnn-ensemble` | WSL + GPU | ~10 min |
 | 7. Investigator view | `bash scripts/run_app.sh` | WSL (browser on Windows) | – |
 
 **Setup notes:**
@@ -218,6 +240,7 @@ into `data/raw/`.
 src/prepare.py     raw CSV -> parquet, account ids, temporal 60/20/20 split (--split ibm: IBM's day cut)
 src/features.py    42 per-payment graph features (degrees, time-window fan-in/out, gaps, ...)
                    + 4 watchlist features (past confirmed laundering, delayed and frozen per split)
+                   + 13 money-flow features (USD amounts passing through accounts, --flow)
 src/baseline.py    XGBoost baseline with validation-tuned threshold
 src/graph.py       PyTorch Geometric graph + cumulative train / val / test views (no leakage)
 src/gnn.py         GIN with reverse message passing, ports, edge MLPs and ego IDs

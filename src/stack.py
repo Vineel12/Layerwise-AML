@@ -56,13 +56,14 @@ def gnn_ensemble(name: str, seeds: list[int]) -> pd.DataFrame:
     return pd.DataFrame({"edge_id": z.index, "gnn_prob": 1 / (1 + np.exp(-mean_logit))})
 
 
-def load_seed(name: str, seed: int, feats: pd.DataFrame, ens: pd.DataFrame | None = None) -> dict[str, pd.DataFrame]:
+def load_seed(name: str, seed: int, feats: pd.DataFrame, ens: pd.DataFrame | None = None,
+              xgb_model: str = "xgboost") -> dict[str, pd.DataFrame]:
     gnn = pd.read_parquet(PREDS / f"{name}_gnn_s{seed}.parquet").rename(columns={"prob": "gnn_prob"})
     if ens is not None:  # swap this seed's GNN score for the ensemble's, keep its embedding
         gnn = gnn.drop(columns="gnn_prob").merge(ens, on="edge_id")
     out = {}
     for s, suffix in (("val", "_val"), ("test", "")):
-        x = pd.read_parquet(PREDS / f"{name}_xgboost_s{seed}{suffix}.parquet", columns=["edge_id", "prob"])
+        x = pd.read_parquet(PREDS / f"{name}_{xgb_model}_s{seed}{suffix}.parquet", columns=["edge_id", "prob"])
         x = x.rename(columns={"prob": "xgb_prob"})
         d = feats[feats["split"] == s].merge(x, on="edge_id").merge(
             gnn[gnn["split"] == s].drop(columns="split"), on="edge_id")
@@ -124,14 +125,16 @@ def main() -> None:
     ap.add_argument("name")
     ap.add_argument("--seeds", type=int, nargs="+", default=[0, 1, 2])
     ap.add_argument("--no-log", action="store_true")
+    ap.add_argument("--xgb", default="xgboost", help="which saved XGBoost scores to combine, e.g. xgboost+flow")
     ap.add_argument("--gnn-ensemble", action="store_true", help="use the all-seeds GNN ensemble as the GNN score")
     args = ap.parse_args()
     ens = gnn_ensemble(args.name, args.seeds) if args.gnn_ensemble else None
     gtag = "gnnens" if args.gnn_ensemble else "gnn"
+    xtag = args.xgb.replace("xgboost", "xgb")
 
     feats = pd.read_parquet(PROCESSED / f"{args.name}_features.parquet")
     feats = feats[feats["split"].isin(["val", "test"])]
-    graph_cols = [c for c in feats.columns if c not in META_COLS and "_wl_" not in c]
+    graph_cols = [c for c in feats.columns if c not in META_COLS and "_wl_" not in c and not c.startswith("flow_")]
     ts = pd.read_parquet(PROCESSED / f"{args.name}.parquet", columns=["edge_id", "timestamp"])
     feats = feats.merge(ts, on="edge_id")
     device = pick_device()
@@ -139,7 +142,7 @@ def main() -> None:
 
     results = []
     for seed in args.seeds:
-        d = load_seed(args.name, seed, feats, ens)
+        d = load_seed(args.name, seed, feats, ens, args.xgb)
         val, test = d["val"], d["test"]
         y_val, y_test = val["is_laundering"].to_numpy(), test["is_laundering"].to_numpy()
         emb_cols = [c for c in val.columns if c.startswith("emb_")]
@@ -155,7 +158,7 @@ def main() -> None:
         for method, (p_val, p_test, note) in scored.items():
             thr, val_f1 = best_threshold(y_val, p_val)
             row = {"time": datetime.now().isoformat(timespec="seconds"), "dataset": args.name,
-                   "model": {"xgb": "xgboost", "gnn": "gin+rmp+ports+emlps+ego"}.get(method, f"{method}(xgb+{gtag})"),
+                   "model": {"xgb": args.xgb, "gnn": "gin+rmp+ports+emlps+ego"}.get(method, f"{method}({xtag}+{gtag})"),
                    "flags": note, "seed": seed, "best_iter": "", "threshold": round(thr, 4),
                    "val_f1": round(val_f1 * 100, 2), **test_scores(y_test, p_test, thr)}
             results.append({"method": method, **row})

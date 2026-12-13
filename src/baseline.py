@@ -4,6 +4,7 @@ Usage:
     python src/baseline.py HI-Small --seeds 0 1 2
     python src/baseline.py LI-Small --seeds 0 1 2
     python src/baseline.py HI-Small --seeds 0 1 2 --watchlist   # + past-laundering account features
+    python src/baseline.py HI-Small --seeds 0 1 2 --flow        # + money-flow (USD pass-through) features
 
 Appends one row per seed to results/metrics.csv.
 --save-preds also writes each test transaction's score to results/preds/<name>_xgboost_s<seed>.parquet,
@@ -52,13 +53,16 @@ def main() -> None:
                     help="control run: drop all graph features, keep only the transaction's own attributes")
     ap.add_argument("--watchlist", action="store_true",
                     help="add the account watchlist features (past confirmed laundering, see features.py)")
+    ap.add_argument("--flow", action="store_true",
+                    help="add the money-flow features (USD amounts in and out around a payment, see features.py)")
     ap.add_argument("--save-preds", action="store_true", help="save val + test scores per transaction")
     ap.add_argument("--no-log", action="store_true", help="don't append to results/metrics.csv")
     args = ap.parse_args()
 
     df = pd.read_parquet(PROCESSED / f"{args.name}_features.parquet")
     feat_cols = EDGE_ONLY if args.edge_only else [
-        c for c in df.columns if c not in META_COLS and (args.watchlist or "_wl_" not in c)]
+        c for c in df.columns if c not in META_COLS and (args.watchlist or "_wl_" not in c)
+        and (args.flow or not c.startswith("flow_"))]
     parts = {s: df[df["split"] == s] for s in ["train", "val", "test"]}
     y = {s: parts[s]["is_laundering"].to_numpy() for s in parts}
     test_ids = parts["test"]["edge_id"].to_numpy()
@@ -86,7 +90,8 @@ def main() -> None:
         thr, val_f1 = best_threshold(y["val"], p_val)
         row = {
             "time": datetime.now().isoformat(timespec="seconds"), "dataset": args.name,
-            "model": "xgboost-edge-only" if args.edge_only else "xgboost+watchlist" if args.watchlist else "xgboost",
+            "model": ("xgboost-edge-only" if args.edge_only else "xgboost+watchlist" if args.watchlist
+                      else "xgboost") + ("+flow" if args.flow and not args.edge_only else ""),
             "flags": f"depth={args.max_depth},lr={args.lr},pos_w={pos_weight:.1f}", "seed": seed,
             "best_iter": booster.best_iteration, "threshold": round(thr, 4),
             "val_f1": round(val_f1 * 100, 2),

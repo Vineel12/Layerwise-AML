@@ -9,6 +9,7 @@ No-leakage rule (cumulative graph views, as in the papers):
     val rows on train+val, test rows on the full graph. A row never sees edges from a later split.
     Watchlist columns (*_wl_*) use past laundering *labels*; see watchlist_features for their guard.
     baseline.py leaves them out unless --watchlist is passed.
+    Money-flow columns (flow_*) compare amounts in US dollars; baseline.py uses them only with --flow.
 
 Output: data/processed/<name>_features.parquet  (edge_id, split, is_laundering, features...)
 """
@@ -50,6 +51,54 @@ def gap_before(q_group, q_t, ref_sorted_keys, strict: bool):
     gap = np.full(len(q_t), np.nan, dtype=np.float32)
     gap[same_acct] = (q_t[same_acct] - (prev[same_acct] & 0xFFFFFFFF)).astype(np.float32)
     return gap
+
+
+def window_sum(q_group, q_t, ref_sorted_keys, ref_cumsum, lo, hi):
+    """Like window_count, but adds up the reference edges' values (ref_cumsum = [0, running total...])."""
+    left = np.searchsorted(ref_sorted_keys, _keys(q_group, q_t + lo), side="left")
+    right = np.searchsorted(ref_sorted_keys, _keys(q_group, q_t + hi), side="right")
+    return (ref_cumsum[right] - ref_cumsum[left]).astype(np.float32)
+
+
+def usd_rates(df: pd.DataFrame) -> dict[str, float]:
+    """US dollars per unit of each currency, read off the data's own cross-currency payments into USD.
+    Exchange rates are public market data, not labels, so using every split here leaks nothing."""
+    x = df[(df["receiving_currency"] == "US Dollar") & (df["payment_currency"] != "US Dollar")]
+    r = (x["amount_received"] / x["amount_paid"]).groupby(x["payment_currency"], observed=True).median()
+    rates = {"US Dollar": 1.0, **r.to_dict()}
+    missing = set(df["payment_currency"].cat.categories) - set(rates)
+    assert not missing, f"no USD rate for {missing}"
+    return rates
+
+
+def flow_features(v: pd.DataFrame, src, dst, t) -> dict[str, np.ndarray]:
+    """Does money pass through? Compare amounts (in USD) going in and out of the accounts around a payment.
+    Layering looks like: an account receives an amount and sends about the same amount on soon after."""
+    paid, recv = v["usd_paid"].to_numpy(), v["usd_received"].to_numpy()
+    f = {"flow_log_usd": np.log1p(paid).astype(np.float32)}
+    # sorted keys + running USD totals of every account's outgoing and incoming payments
+    o = np.argsort(_keys(src, t), kind="stable")
+    i = np.argsort(_keys(dst, t), kind="stable")
+    out_keys, in_keys = _keys(src, t)[o], _keys(dst, t)[i]
+    out_cs = np.concatenate([[0.0], np.cumsum(paid[o])])
+    in_cs = np.concatenate([[0.0], np.cumsum(recv[i])])
+    # amount buckets about 10% wide: "similar amount" = same or neighbouring bucket
+    bucket = lambda a: np.clip(np.floor(np.log(np.maximum(a, 1e-4)) / np.log(1.1)) + 100, 1, 510).astype(np.int64)
+    b_paid, b_recv = bucket(paid), bucket(recv)
+    out_bkeys = np.sort(_keys(src.astype(np.int64) * 512 + b_paid, t))
+    in_bkeys = np.sort(_keys(dst.astype(np.int64) * 512 + b_recv, t))
+    for w, tag in ((DAY, "1d"), (3 * DAY, "3d")):
+        got = window_sum(src, t, in_keys, in_cs, -w, 0)     # USD the sender received just before
+        sent = window_sum(dst, t, out_keys, out_cs, 0, w)   # USD the receiver sends on just after
+        f[f"flow_src_in_usd_{tag}"] = np.log1p(got)
+        f[f"flow_dst_out_usd_{tag}"] = np.log1p(sent)
+        f[f"flow_src_passthru_{tag}"] = np.where(got > 0, paid / np.maximum(got, 1e-9), np.nan).astype(np.float32)
+        f[f"flow_dst_passthru_{tag}"] = np.where(recv > 0, sent / np.maximum(recv, 1e-9), np.nan).astype(np.float32)
+        f[f"flow_src_similar_in_{tag}"] = sum(   # sender received a payment of about this size just before
+            window_count(src.astype(np.int64) * 512 + b_paid + d, t, in_bkeys, -w, 0) for d in (-1, 0, 1))
+        f[f"flow_dst_similar_out_{tag}"] = sum(  # receiver sends a payment of about this size just after
+            window_count(dst.astype(np.int64) * 512 + b_recv + d, t, out_bkeys, 0, w) for d in (-1, 0, 1))
+    return f
 
 
 # ---------- features for one graph view ----------
@@ -112,6 +161,7 @@ def view_features(v: pd.DataFrame, n_nodes: int, node_bank: np.ndarray) -> dict[
     f["src_gap_prev_out"] = gap_before(src, t, out_keys, strict=True)
     f["dst_gap_prev_in"] = gap_before(dst, t, in_keys, strict=True)
     f["src_gap_since_in"] = gap_before(src, t, in_keys, strict=False)  # money in -> money out delay
+    f.update(flow_features(v, src, dst, t))
     return f
 
 
@@ -156,6 +206,9 @@ def build(name: str) -> pd.DataFrame:
     n_nodes = len(acc)
     df["t"] = ((df["timestamp"] - df["timestamp"].min()).dt.total_seconds() // 60).astype(np.int64)
     df = df.drop(columns="timestamp")
+    rates = usd_rates(df)
+    df["usd_paid"] = df["amount_paid"] * df["payment_currency"].map(rates).astype(float)
+    df["usd_received"] = df["amount_received"] * df["receiving_currency"].map(rates).astype(float)
     split_rank = df["split"].cat.codes.to_numpy()  # 0 train, 1 val, 2 test
     wl = pd.DataFrame(watchlist_features(df, split_rank))
     wl.insert(0, "edge_id", df["edge_id"].to_numpy())
